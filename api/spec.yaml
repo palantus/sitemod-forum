@@ -368,7 +368,7 @@ paths:
                   required: [name, suggestedUserId]
                   properties:
                     name: {type: string}
-                    suggestedUserId: {type: [string, 'null']}
+                    suggestedUserId: {type: string, nullable: true}
         '403': {$ref: '#/components/responses/Forbidden'}
   /forum/users/{id}/map:
     post:
