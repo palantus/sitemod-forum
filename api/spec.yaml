@@ -1,0 +1,580 @@
+openapi: 3.0.3
+info:
+  title: Forum module API fragment
+  version: 1.0.0
+paths:
+  /forum/setup:
+    get:
+      tags: [Forum]
+      summary: Get forum setup
+      description: Requires permission forum.setup (administrators also pass the permission check).
+      responses:
+        '200':
+          description: Setup object
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  maxFileSizeMB: {type: number}
+                additionalProperties: true
+        '403': {$ref: '#/components/responses/Forbidden'}
+    patch:
+      tags: [Forum]
+      summary: Update forum setup
+      description: Requires permission forum.setup. Only a numeric maxFileSizeMB is applied; other values are ignored.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                maxFileSizeMB: {type: number}
+              additionalProperties: true
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: {type: boolean, enum: [true]}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /forum/tools/generate-new-id:
+    get:
+      tags: [Forum]
+      summary: Generate an unused normalized forum ID
+      parameters:
+        - in: query
+          name: id
+          required: true
+          schema: {type: string}
+      responses:
+        '200':
+          description: Available ID
+          content:
+            application/json:
+              schema: {type: string}
+        '500': {$ref: '#/components/responses/Error'}
+  /forum/thread/{id}/exists:
+    get:
+      tags: [Forum]
+      summary: Check whether a thread exists
+      parameters:
+        - $ref: '#/components/parameters/ThreadId'
+      description: Requires forum.read permission.
+      responses:
+        '200':
+          description: Existence flag
+          content:
+            application/json:
+              schema: {type: boolean}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /forum/thread/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ThreadId'
+    get:
+      tags: [Forum]
+      summary: Get a thread and its posts
+      description: Requires forum.read permission.
+      responses:
+        '200':
+          description: Thread object, with posts populated
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/DynamicObject'}
+                  - type: object
+                    properties:
+                      posts:
+                        type: array
+                        items: {$ref: '#/components/schemas/DynamicObject'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/Error'}
+    patch:
+      tags: [Forum]
+      summary: Edit a thread or move it to another forum
+      description: Requires forum.thread.edit. Changing forumId additionally requires forum.admin. Supplied title must be a string; title is truncated to 200 characters.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: {type: string}
+                forumId: {type: string}
+              additionalProperties: true
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Success'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/Error'}
+    delete:
+      tags: [Forum]
+      summary: Delete a thread
+      description: Requires forum.thread.delete for its owner, or forum.admin for another user's thread. Authenticated non-guest access is required.
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Success'}
+        '500': {$ref: '#/components/responses/Error'}
+  /forum/log:
+    get:
+      tags: [Forum]
+      summary: List forum update log entries
+      description: Requires forum.admin.
+      responses:
+        '200':
+          description: Log entry properties
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/DynamicObject'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /forum/forum/{id}/threads:
+    post:
+      tags: [Forum]
+      summary: Create a thread in a forum
+      description: Requires forum.thread.create and authenticated non-guest access. Title is truncated to 200 characters.
+      parameters:
+        - $ref: '#/components/parameters/ForumId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title]
+              properties:
+                title: {type: string}
+              additionalProperties: true
+      responses:
+        '200':
+          description: Created thread
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DynamicObject'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/Error'}
+  /forum/thread/{id}/subscribe:
+    post:
+      tags: [Forum]
+      summary: Subscribe current user to a thread
+      description: Requires forum.read and authenticated non-guest access.
+      parameters:
+        - $ref: '#/components/parameters/ThreadId'
+      responses:
+        '200':
+          description: Subscribed
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Success'}
+        '404': {description: Thread not found}
+  /forum/thread/{id}/unsubscribe:
+    post:
+      tags: [Forum]
+      summary: Unsubscribe current user from a thread
+      description: Requires forum.read and authenticated non-guest access.
+      parameters:
+        - $ref: '#/components/parameters/ThreadId'
+      responses:
+        '200':
+          description: Unsubscribed
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Success'}
+        '404': {description: Thread not found}
+  /forum/thread/{id}/posts:
+    parameters:
+      - $ref: '#/components/parameters/ThreadId'
+    post:
+      tags: [Forum]
+      summary: Add a post to a thread
+      description: Requires forum.post.create and authenticated non-guest access. Sending a post also subscribes its author.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: {type: string}
+              additionalProperties: true
+      responses:
+        '200':
+          description: Created post
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DynamicObject'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/Error'}
+    get:
+      tags: [Forum]
+      summary: List posts in a thread
+      description: Requires forum.post.create and authenticated non-guest access.
+      responses:
+        '200':
+          description: Posts
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/DynamicObject'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/Error'}
+  /forum/thread/{id}/files:
+    post:
+      tags: [Forum]
+      summary: Attach an existing file to a thread
+      description: Requires forum.thread.attach-file and authenticated non-guest access; the file must be accessible to the current user.
+      parameters:
+        - $ref: '#/components/parameters/ThreadId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fileId]
+              properties:
+                fileId: {type: number}
+              additionalProperties: true
+      responses:
+        '200':
+          description: Attached
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Success'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/Error'}
+  /forum/thread/{id}/log:
+    parameters:
+      - $ref: '#/components/parameters/ThreadId'
+    post:
+      tags: [Forum]
+      summary: Add a thread log entry
+      description: Requires forum.admin.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message]
+              properties:
+                message: {type: string}
+              additionalProperties: true
+      responses:
+        '200':
+          description: Logged
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Success'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/Error'}
+    get:
+      tags: [Forum]
+      summary: List thread log entries
+      description: Requires forum.admin.
+      responses:
+        '200':
+          description: Log entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/DynamicObject'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/Error'}
+  /forum/thread/{id}/file/{fileId}:
+    delete:
+      tags: [Forum]
+      summary: Delete a thread file
+      description: Requires forum.thread.edit and authenticated non-guest access. File write access is required; only the thread owner or a user with forum.admin may remove it.
+      parameters:
+        - $ref: '#/components/parameters/ThreadId'
+        - in: path
+          name: fileId
+          required: true
+          schema: {type: string}
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Success'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/Error'}
+  /forum/post/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: {type: string}
+    delete:
+      tags: [Forum]
+      summary: Delete a post
+      description: Requires forum.post.delete for its owner, or forum.admin for another user's post. Authenticated non-guest access is required.
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Success'}
+        '500': {$ref: '#/components/responses/Error'}
+    patch:
+      tags: [Forum]
+      summary: Edit a post
+      description: Requires forum.post.edit for its owner, or forum.admin for another user's post. Authenticated non-guest access is required.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: {type: string}
+              additionalProperties: true
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Success'}
+        '500': {$ref: '#/components/responses/Error'}
+  /forum/users/missing:
+    get:
+      tags: [Forum]
+      summary: List unmapped forum post authors
+      description: Requires forum.admin.
+      responses:
+        '200':
+          description: Missing author mappings
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [name, suggestedUserId]
+                  properties:
+                    name: {type: string}
+                    suggestedUserId: {type: [string, 'null']}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /forum/users/{id}/map:
+    post:
+      tags: [Forum]
+      summary: Map legacy forum authors to a user
+      description: Requires forum.admin. Applies mapping to threads and posts whose authorName exactly matches name.
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: {type: string}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: {type: string}
+              additionalProperties: true
+      responses:
+        '200':
+          description: Mapped
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Success'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/Error'}
+  /forum/forum/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ForumId'
+    get:
+      tags: [Forum]
+      summary: Get a forum
+      description: Requires forum.read and authenticated non-guest access.
+      responses:
+        '200':
+          description: Forum object
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DynamicObject'}
+        '404': {description: Forum not found}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    patch:
+      tags: [Forum]
+      summary: Update a forum
+      description: Requires forum.admin and authenticated non-guest access. String title and url values are applied; other values are ignored.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: {type: string}
+                url: {type: string}
+              additionalProperties: true
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Success'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/Error'}
+    delete:
+      tags: [Forum]
+      summary: Delete an empty forum
+      description: Requires forum.admin and authenticated non-guest access. Forums containing threads cannot be deleted.
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Success'}
+        '404': {description: Forum not found}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/Error'}
+  /forum/forum/{id}/exists:
+    get:
+      tags: [Forum]
+      summary: Check whether a forum exists
+      description: Requires forum.read and authenticated non-guest access.
+      parameters:
+        - $ref: '#/components/parameters/ForumId'
+      responses:
+        '200':
+          description: Existence flag
+          content:
+            application/json:
+              schema: {type: boolean}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /forum/forum:
+    get:
+      tags: [Forum]
+      summary: List forums
+      description: Requires forum.read and authenticated non-guest access.
+      responses:
+        '200':
+          description: Forums
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/DynamicObject'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    post:
+      tags: [Forum]
+      summary: Create a forum
+      description: Requires forum.admin and authenticated non-guest access.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, title]
+              properties:
+                id: {type: string}
+                title: {type: string}
+              additionalProperties: true
+      responses:
+        '200':
+          description: Created forum
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DynamicObject'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/Error'}
+  /forum/me/setup:
+    patch:
+      tags: [Forum]
+      summary: Update current user's forum preferences
+      description: Requires authenticated non-guest user. Boolean fields supplied are applied; other values are ignored.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                notifyForumUpdates: {type: boolean}
+                emailMeOnForumUpdates: {type: boolean}
+                notifyAllNewThreads: {type: boolean}
+                sortThreadsByActivity: {type: boolean}
+              additionalProperties: true
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Success'}
+        '500': {$ref: '#/components/responses/Error'}
+  /search/tokens/forum:
+    get:
+      tags: [Forum]
+      summary: Get forum search tokens
+      description: Returns tokens; if loading the forum search service fails, returns an empty array.
+      responses:
+        '200':
+          description: Search tokens
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {}
+components:
+  parameters:
+    ThreadId:
+      in: path
+      name: id
+      required: true
+      schema: {type: string}
+    ForumId:
+      in: path
+      name: id
+      required: true
+      schema: {type: string}
+  schemas:
+    DynamicObject:
+      type: object
+      additionalProperties: true
+    Success:
+      type: object
+      required: [success]
+      properties:
+        success: {type: boolean, enum: [true]}
+    Error:
+      type: object
+      properties:
+        success: {type: boolean, enum: [false]}
+        error: {type: string}
+        errors: {}
+    Forbidden:
+      type: object
+      properties:
+        error: {type: string}
+  responses:
+    Error:
+      description: Request failed (validation or lookup error)
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    Forbidden:
+      description: Permission denied
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Forbidden'}
