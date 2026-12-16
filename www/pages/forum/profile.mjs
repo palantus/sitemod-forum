@@ -3,44 +3,62 @@ const elementName = 'forum-profile-page'
 import api from "../../system/api.mjs"
 import "../../components/field-edit.mjs"
 import "../../components/field-list.mjs"
+import "../../components/data-table.mjs"
 import {on, off} from "../../system/events.mjs"
 import {state, goto, stylesheets} from "../../system/core.mjs"
+import forumStyles from "../../forum-styles.mjs"
 import { getUser } from "../../system/user.mjs"
+import { escapeHTML } from "../../libs/tools.mjs"
 
 const template = document.createElement('template');
 template.innerHTML = `
   <style>
-    #container{
-      padding: 10px;
-    }
-    field-list{
-      width: 400px;
-    }
-    h2{margin-top: 30px;}
-    button{margin-top: 7px;}
-    table td{padding-right: 10px;}
+    .profile-table { min-width: 520px; }
+    .profile-table th:first-child { width: 190px; }
+    .profile-actions { padding: 0 16px 16px; }
   </style>  
 
-  <div id="container">
-    <h1>Forum profile</h1>
+  <div id="container" class="forum-page">
+    <header class="forum-page-header">
+      <div class="forum-page-heading">
+        <span class="forum-eyebrow">Community</span>
+        <h1 class="forum-title">Forum profile</h1>
+        <p class="forum-description" id="profile-description">Activity and participation at a glance.</p>
+      </div>
+    </header>
 
-    <field-list labels-pct="30">
-      <field-edit type="text" label="Name" id="name" disabled></field-edit>
-      <field-edit type="number" label="Threads count" id="threadCount" disabled></field-edit>
-      <field-edit type="number" label="Posts count" id="postCount" disabled></field-edit>
-    </field-list>
+    <section class="forum-panel">
+      <div class="forum-panel-header"><h2 class="forum-panel-title">Profile overview</h2></div>
+      <div class="forum-panel-body">
+        <field-list class="forum-field-list" labels-pct="30">
+          <field-edit type="text" label="Name" id="name" disabled></field-edit>
+          <field-edit type="number" label="Threads count" id="threadCount" disabled></field-edit>
+          <field-edit type="number" label="Posts count" id="postCount" disabled></field-edit>
+        </field-list>
+      </div>
+    </section>
 
-    <h2>Last 10 threads started</h2>
-    <table>
-      <tbody id="lastthreads"></tbody>
-    </table>
-    <button class="styled" id="view-all-threads">View all</button>
+    <div class="forum-section-list">
+      <section class="forum-panel">
+        <div class="forum-panel-header"><h2 class="forum-panel-title">Latest threads started</h2></div>
+        <data-table class="forum-table-wrap"><table class="forum-table profile-table">
+          <thead><tr><th>Started</th><th>Thread</th></tr></thead>
+          <tbody id="lastthreads"></tbody>
+        </table></data-table>
+        <div id="empty-threads" class="forum-empty hidden">No threads started yet.</div>
+        <div class="profile-actions"><button class="styled" id="view-all-threads">View all threads</button></div>
+      </section>
 
-    <h2>Last 10 threads participated in</h2>
-    <table>
-      <tbody id="lastposts"></tbody>
-    </table>
-    <button class="styled" id="view-all-posts">View all</button>
+      <section class="forum-panel">
+        <div class="forum-panel-header"><h2 class="forum-panel-title">Latest threads participated in</h2></div>
+        <data-table class="forum-table-wrap"><table class="forum-table profile-table">
+          <thead><tr><th>Last post</th><th>Thread</th></tr></thead>
+          <tbody id="lastposts"></tbody>
+        </table></data-table>
+        <div id="empty-posts" class="forum-empty hidden">No replies yet.</div>
+        <div class="profile-actions"><button class="styled" id="view-all-posts">View all posts</button></div>
+      </section>
+    </div>
   </div>
 `;
 
@@ -49,7 +67,7 @@ class Element extends HTMLElement {
     super();
 
     this.attachShadow({ mode: 'open' })
-        .adoptedStyleSheets = [stylesheets.global];
+        .adoptedStyleSheets = [stylesheets.global, forumStyles];
     this.shadowRoot.appendChild(template.content.cloneNode(true));
 
     this.refreshData = this.refreshData.bind(this)
@@ -67,6 +85,7 @@ class Element extends HTMLElement {
   async refreshData(){
     this.userName = state().query.name || (await getUser()).name
     let profile = this.profile = (await api.query(`{forumProfile(name: "${this.userName}", returnCount: 10) {id, name, threadCount, postCount, threads{id, date, title}, posts{id, date, thread{id, title}}}}`)).forumProfile
+    this.shadowRoot.getElementById("profile-description").textContent = `Recent activity for ${this.userName}.`
 
     this.shadowRoot.getElementById("name").setAttribute("value", profile?.name||this.userName);
     this.shadowRoot.getElementById("threadCount").setAttribute("value", profile?.threadCount||0);
@@ -74,17 +93,19 @@ class Element extends HTMLElement {
 
     this.shadowRoot.getElementById("lastthreads").innerHTML = profile?.threads.map(t => `
         <tr>
-          <td>${t.date.substring(0, 19).replace("T", ' ')}</td>
-          <td><field-ref ref="/forum/thread/${t.id}">${t.title}</field-ref></td>
+          <td>${escapeHTML(t.date.substring(0, 19).replace("T", ' '))}</td>
+          <td><field-ref ref="/forum/thread/${t.id}">${escapeHTML(t.title)}</field-ref></td>
         </tr>
       `).join("")||""
+    this.shadowRoot.getElementById("empty-threads").classList.toggle("hidden", !!profile?.threads.length)
 
     this.shadowRoot.getElementById("lastposts").innerHTML = profile?.posts.map(p => `
         <tr>
-          <td>${p.date.substring(0, 19).replace("T", ' ')}</td>
-          <td><field-ref ref="/forum/thread/${p.thread.id}">${p.thread.title}</field-ref></td>
+          <td>${escapeHTML(p.date.substring(0, 19).replace("T", ' '))}</td>
+          <td><field-ref ref="/forum/thread/${p.thread.id}">${escapeHTML(p.thread.title)}</field-ref></td>
         </tr>
       `).join("")||""
+    this.shadowRoot.getElementById("empty-posts").classList.toggle("hidden", !!profile?.posts.length)
   }
 
   connectedCallback() {

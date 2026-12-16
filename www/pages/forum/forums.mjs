@@ -3,32 +3,27 @@ const elementName = 'forums-page'
 import api from "../../system/api.mjs"
 import {on, off} from "../../system/events.mjs"
 import {goto, stylesheets} from "../../system/core.mjs"
+import forumStyles from "../../forum-styles.mjs"
 import "../../components/field-ref.mjs"
 import "../../components/field-edit.mjs"
 import "../../components/action-bar.mjs"
 import "../../components/action-bar-item.mjs"
 import "../../components/dropdown-menu.mjs"
+import "../../components/data-table.mjs"
 import {showDialog, confirmDialog} from "../../components/dialog.mjs"
+import {escapeHTML} from "../../libs/tools.mjs"
 
 const template = document.createElement('template');
 template.innerHTML = `
   <style>
-    #container{
-      padding: 10px;
-    }
-    table thead th:nth-child(1){width: 200px}
-    table thead th:nth-child(2){width: 90px}
-
-    table{
-      width: 100%;
-    }
-    table thead tr{
-      border-bottom: 1px solid var(--contrast-color-muted);
-    }
-    table tbody td{padding-top: 5px;padding-bottom:5px;}
-    
-    .hidden{display: none;}
-    .forum-action-buttons{margin-top: 10px;}
+    .forum-table { min-width: 440px; }
+    .forum-table th:first-child { width: auto; }
+    .forum-table th:nth-child(2) { width: 130px; }
+    .forum-table th:last-child { width: 72px; }
+    .forum-list { min-width: 0; }
+    .forum-name { font-weight: 600; }
+    .forum-action-buttons { margin-top: 12px; }
+    .postoptions.hidden { display: none; }
   </style>  
 
   <action-bar>
@@ -36,20 +31,29 @@ template.innerHTML = `
     <action-bar-item id="search-btn">Search</action-bar-item>
   </action-bar>
 
-  <div id="container">
-    <h1>Forums</h1>
+  <div id="container" class="forum-page">
+    <header class="forum-page-header">
+      <div class="forum-page-heading">
+        <span class="forum-eyebrow">Community</span>
+        <h1 class="forum-title">Forums</h1>
+        <p class="forum-description">Browse the discussion areas and the latest activity in each forum.</p>
+      </div>
+    </header>
 
-    <table>
+    <section class="forum-list">
+      <data-table class="forum-table-wrap"><table class="forum-table">
         <thead>
             <tr>
               <th>Name</th>
-              <th>Thread count</th>
-              <th></th>
+              <th>Threads</th>
+              <th aria-label="Options"></th>
             </tr>
         </thead>
         <tbody id="forums">
         </tbody>
-    </table>
+      </table></data-table>
+      <div class="forum-empty hidden" id="empty-forums">No forums are available.</div>
+    </section>
   </div>
 
   <dialog-component title="New forum" id="new-dialog">
@@ -63,7 +67,7 @@ class Element extends HTMLElement {
     super();
 
     this.attachShadow({ mode: 'open' })
-        .adoptedStyleSheets = [stylesheets.global, stylesheets.searchresults];
+        .adoptedStyleSheets = [stylesheets.global, forumStyles];
     this.shadowRoot.appendChild(template.content.cloneNode(true));
    
     this.refreshData = this.refreshData.bind(this)
@@ -95,25 +99,20 @@ class Element extends HTMLElement {
 
     this.forums = forums
     this.shadowRoot.getElementById("new-btn").classList.toggle("hidden", !me.permissions.includes("forum.admin"))
+    this.shadowRoot.getElementById("empty-forums").classList.toggle("hidden", forums.length > 0)
 
     this.shadowRoot.getElementById("forums").innerHTML = forums.sort((a,b) => a.title < b.title ? -1 : 1).map(f => `
       <tr data-id="${f.id}" class="forum">
-        <td>
-          <span class="forum-name">
-            <field-ref ref="/forum/${f.id}">${f.title}</field-ref>
-          </span>
-          <span>
-            
-        </td>
-        <td>${f.threadCount}</td>
+        <td class="forum-name"><field-ref ref="/forum/${encodeURIComponent(f.id)}">${escapeHTML(f.title)}</field-ref></td>
+        <td><span class="forum-count">${f.threadCount}</span></td>
         <td>
           <dropdown-menu-component class="postoptions ${me.permissions.includes("forum.admin") ? "" : "hidden"}" title="Options" width="300px">
-              <span slot="label" style="font-size: 80%" tabindex="0">&vellip;</span>
+              <span slot="label" class="forum-options-trigger" aria-label="Forum options" style="font-size: 80%" tabindex="0">&vellip;</span>
               <div slot="content">
                 <h2>Options</h2>
                 <div>
                   <label>Name:</label>
-                  <field-edit type="text" field="title" patch="forum/forum/${f.id}" value="${f.title}"></field-edit>
+                  <field-edit type="text" field="title" patch="forum/forum/${encodeURIComponent(f.id)}" value="${escapeHTML(f.title)}"></field-edit>
                 </div>
                 <div class="forum-action-buttons">
                   <button class="styled delete">Delete</button>

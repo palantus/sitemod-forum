@@ -3,86 +3,67 @@ const elementName = 'forumthread-page'
 import api from "../../system/api.mjs"
 import { on, off, fire } from "../../system/events.mjs"
 import { state, setPageTitle, goto, stylesheets } from "../../system/core.mjs"
+import forumStyles from "../../forum-styles.mjs"
 import { getUser } from "../../system/user.mjs"
 import "../../components/action-bar.mjs"
 import "../../components/action-bar-item.mjs"
 import "../../components/dropdown-menu.mjs"
+import "../../components/field-ref.mjs"
 import "../../components/list-inline.mjs"
 import "../../components/field-edit.mjs"
 import "../../components/progress.mjs"
 import { confirmDialog, alertDialog, promptDialog, showDialog } from "../../components/dialog.mjs"
+import { escapeHTML } from "../../libs/tools.mjs"
 
 const template = document.createElement('template');
 template.innerHTML = `
   <style>
-    #container{
-        position: relative;
-        padding: 10px;
+    #threadinfo { display: none; }
+    .thread-info-grid { display: grid; gap: 8px; padding: 14px 16px; }
+    .thread-meta-item {
+      display: grid;
+      grid-template-columns: minmax(80px, 96px) minmax(0, 1fr);
+      align-items: start;
+      gap: 0 12px;
+      min-width: 0;
     }
-    #title-container{margin-bottom:1px;}
-    #edit-title{
-      color: gray;
-      font-size: 60%;
-      position: absolute;
-      top: 10px;
+    .thread-meta-label {
+      color: var(--text-secondary);
+      font-size: .72rem;
+      font-weight: 650;
+      letter-spacing: .065em;
+      text-transform: uppercase;
+    }
+    .thread-meta-value { min-width: 0; color: var(--text-primary); overflow-wrap: anywhere; }
+    .thread-title-row { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+    .thread-title-row .forum-title { flex: 1 1 auto; }
+    .title-edit {
+      flex: 0 0 auto;
+      display: inline-grid;
+      place-items: center;
+      width: 34px;
+      height: 34px;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      color: var(--text-secondary);
+      background: var(--surface);
       cursor: pointer;
     }
-
-    div.post{
-      margin-top: 10px;
-      border: 1px solid gray;
-      padding: 5px;
-      -moz-box-shadow: 0 0 5px #888;
-      -webkit-box-shadow: 0 0 5px #888;
-      box-shadow: 0 0 5px #888;
-      border-radius: 3px;
-      background: rgba(255, 255, 255, 0.8);
-      color: black;
-      position: relative;
+    .title-edit:hover { color: var(--text-primary); background: var(--surface-hover); }
+    .thread-header-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; }
+    #subscribe[ subscribed ] { border-color: var(--accent-color); background: var(--accent-back); }
+    .forum-post-actions { display: flex; align-items: center; gap: 8px; }
+    .postoptions { position: static; user-select: none; }
+    #reply-section { display: grid; gap: 12px; }
+    #reply { justify-self: start; }
+    #reply-editor-container, richtext-component { display: block; min-width: 0; }
+    #add-file-dialog { max-width: min(680px, calc(100vw - 24px)); }
+    @media (max-width: 520px) {
+      .thread-header-actions { width: 100%; }
+      #subscribe { width: 100%; }
+      .thread-meta-item { grid-template-columns: minmax(70px, 82px) minmax(0, 1fr); gap: 0 8px; }
+      #reply { width: 100%; }
     }
-
-    div.postauthor {
-      display: inline-block;
-      margin-right: 10px;
-      top: 2px;
-    }
-
-    div.postdate {
-      display: inline-block;
-      position: absolute;
-      right: 20px;
-      font-size: 80%;
-      color: gray;
-    }
-
-    .postoptions{
-      display: inline-block;
-      position: absolute;
-      right: 5px;
-      top: 2px;
-      user-select: none;
-    }
-
-    div.posttitle {
-      display: inline-block;
-      margin-right: 10px;
-    }
-
-    div.postbody {
-      border-top: 1px solid gray;
-      padding-top: 10px;
-    }
-
-    #threadinfo table td{padding-left: 0px;}
-    #threadinfo table td:first-child{width: 60px; vertical-align: top;}
-    .hidden{display: none;}
-
-    .postbody.rendered table{border-collapse: collapse;}
-    .postbody.rendered table th{text-align: left; border-bottom: 1px solid black;}
-    .postbody.rendered table th, #rendered table td{padding-right: 5px;}
-    .postbody.rendered table td{border-left: 1px solid gray; padding: 5px;}
-    .postbody.rendered table tbody tr{vertical-align: top; border-bottom: 1px solid gray; border-right: 1px solid gray;}
-    .postbody.rendered>p{margin: 0px;}
   </style>  
 
   <action-bar class="hidden">
@@ -91,14 +72,25 @@ template.innerHTML = `
     <action-bar-item id="history-btn" title="Only possible for admins">History</action-bar-item>
   </action-bar>
 
-  <div id="container">
-    <h1 id="title-container"><span id="title"></span><span id="edit-title" class="hidden">&#9998;</span></h1>
-    <div id="threadinfo"></div>
-    <button class="styled" id="subscribe">Subscribe</button>
-    <div id="posts"></div>
-    <br>
-    <button id="reply" class="styled">Post new reply</button>
-    <div id="reply-editor-container"></div>
+  <div id="container" class="forum-page">
+    <header class="forum-page-header">
+      <div class="forum-page-heading">
+        <span class="forum-eyebrow">Forum thread</span>
+        <div class="thread-title-row">
+          <h1 id="title-container" class="forum-title"><span id="title"></span></h1>
+          <button type="button" id="edit-title" class="title-edit hidden" title="Edit thread title" aria-label="Edit thread title">&#9998;</button>
+        </div>
+      </div>
+      <div class="thread-header-actions">
+        <button class="styled" id="subscribe">Subscribe</button>
+      </div>
+    </header>
+    <section id="threadinfo" class="forum-panel"></section>
+    <div id="posts" class="forum-post-list"></div>
+    <section id="reply-section" class="hidden">
+      <button id="reply" class="styled">Post new reply</button>
+      <div id="reply-editor-container"></div>
+    </section>
   </div>
 
   <dialog-component title="Add file" id="add-file-dialog">
@@ -123,7 +115,7 @@ class Element extends HTMLElement {
     super();
 
     this.attachShadow({ mode: 'open' })
-      .adoptedStyleSheets = [stylesheets.global];
+      .adoptedStyleSheets = [stylesheets.global, forumStyles];
     this.shadowRoot.appendChild(template.content.cloneNode(true));
 
     this.replyClicked = this.replyClicked.bind(this)
@@ -192,23 +184,30 @@ class Element extends HTMLElement {
     this.thread = thread;
     this.setup = setup;
     this.shadowRoot.getElementById("posts").innerHTML = thread.posts.sort((a, b) => a.date < b.date ? -1 : 1)
-      .map(p => `
-                  <div class="post" data-postId="${p.id}">
-                    <div class="postauthor"><field-ref ref="/forum/profile?name=${p.author.name}">${p.author.name}</field-ref></div>
-                    <div class="postdate" title="Originally posted: ${p.date.replaceAll("T", " ").substring(0, 19)}\nEdited: ${p.edited ? p.edited.replaceAll("T", " ").substring(0, 19) : "<never>"}">
-                      ${p.edited ? "(edited) " + p.edited.replaceAll("T", " ").substring(0, 19) : p.date.replaceAll("T", " ").substring(0, 19)}
-                    </div>
-                    <dropdown-menu-component class="postoptions" title="Options" width="300px">
-                      <span slot="label" style="font-size: 80%" tabindex="0">&vellip;</span>
-                      <div slot="content">
-                        <h2>Options</h2>
-                        <p>You have the following options available:</p>
-                        <button class="delete${(user.id == p.author.user?.id || user.permissions.includes("forum.admin")) && user.permissions.includes("forum.post.delete") ? "" : " hidden"}">Delete post</button>
-                        <button class="edit${(user.id == p.author.user?.id || user.permissions.includes("forum.admin")) && user.permissions.includes("forum.post.edit") ? "" : " hidden"}">Edit post</button>
-                      </div>
-                    </dropdown-menu-component>
-                    <div class="postbody${p.bodyHTML ? " rendered" : ""}">${p.bodyHTML ? p.bodyHTML : p.body.trim().replace(/(\r\n|\n|\r)/gm, "<br/>")}</div>
-                  </div>`).join("")
+      .map(p => {
+        const postDate = p.date.replaceAll("T", " ").substring(0, 19)
+        const editedDate = p.edited ? p.edited.replaceAll("T", " ").substring(0, 19) : "<never>"
+        const authorPath = `/forum/profile?name=${encodeURIComponent(String(p.author.name))}`
+        return `
+          <article class="forum-post post" data-postId="${p.id}">
+            <header class="forum-post-header">
+              <div class="forum-post-author"><field-ref ref="${escapeHTML(authorPath)}">${escapeHTML(String(p.author.name))}</field-ref></div>
+              <div class="forum-post-actions">
+                <time class="forum-post-date" title="Originally posted: ${escapeHTML(postDate)}&#10;Edited: ${escapeHTML(editedDate)}">${escapeHTML(p.edited ? "(edited) " + editedDate : postDate)}</time>
+                <dropdown-menu-component class="postoptions" title="Options" width="300px">
+                  <span slot="label" style="font-size: 80%" tabindex="0">&vellip;</span>
+                  <div slot="content">
+                    <h2>Options</h2>
+                    <p>You have the following options available:</p>
+                    <button class="delete${(user.id == p.author.user?.id || user.permissions.includes("forum.admin")) && user.permissions.includes("forum.post.delete") ? "" : " hidden"}">Delete post</button>
+                    <button class="edit${(user.id == p.author.user?.id || user.permissions.includes("forum.admin")) && user.permissions.includes("forum.post.edit") ? "" : " hidden"}">Edit post</button>
+                  </div>
+                </dropdown-menu-component>
+              </div>
+            </header>
+            <div class="forum-post-body${p.bodyHTML ? " rendered" : ""}">${p.bodyHTML ? p.bodyHTML : p.body.trim().replace(/(\r\n|\n|\r)/gm, "<br/>")}</div>
+          </article>`
+      }).join("")
 
     this.shadowRoot.getElementById("title").innerText = thread.title
 
@@ -222,13 +221,15 @@ class Element extends HTMLElement {
     let threadInfoContainer = this.shadowRoot.getElementById("threadinfo")
     threadInfoContainer.style.display = "block";
 
+    const threadAuthorPath = `/forum/profile?name=${encodeURIComponent(String(thread.author.name))}`
     threadInfoContainer.innerHTML = `
-      <table>
-        <tr><td>Id:</td><td id="threadid"><field-ref ref="/forum/thread/${thread.id}"/>${thread.id}</field-ref></td></tr>
-        <tr><td>Author:</td><td id="threadauthor"><field-ref ref="/forum/profile?name=${thread.author.name}">${thread.author.name}</field-ref></td></tr>
-        <tr><td>Date:</td><td id="threaddate">${thread.date.replaceAll("T", " ").substring(0, 19)}</td></tr>
-        <tr><td>Files: </td><td><list-inline-component id="files"></list-inline-component></td></tr>
-      </table>
+      <div class="forum-panel-header"><h2 class="forum-panel-title">Thread details</h2></div>
+      <div class="thread-info-grid">
+        <div class="thread-meta-item"><span class="thread-meta-label">Id</span><span class="thread-meta-value" id="threadid"><field-ref ref="/forum/thread/${thread.id}">${thread.id}</field-ref></span></div>
+        <div class="thread-meta-item"><span class="thread-meta-label">Author</span><span class="thread-meta-value" id="threadauthor"><field-ref ref="${escapeHTML(threadAuthorPath)}">${escapeHTML(String(thread.author.name))}</field-ref></span></div>
+        <div class="thread-meta-item"><span class="thread-meta-label">Date</span><time class="thread-meta-value" id="threaddate">${escapeHTML(thread.date.replaceAll("T", " ").substring(0, 19))}</time></div>
+        <div class="thread-meta-item"><span class="thread-meta-label">Files</span><span class="thread-meta-value"><list-inline-component id="files"></list-inline-component></span></div>
+      </div>
     `
 
     let fileContainer = this.shadowRoot.getElementById("files")
@@ -247,6 +248,7 @@ class Element extends HTMLElement {
     this.shadowRoot.getElementById("history-btn").classList.toggle("hidden", !user.permissions.includes("forum.admin"))
     this.shadowRoot.getElementById("edit-title").classList.toggle("hidden", (user.id != thread.author.user?.id && !user.permissions.includes("forum.admin")) || !user.permissions.includes("forum.thread.edit"))
     this.shadowRoot.getElementById("reply").classList.toggle("hidden", !user.permissions.includes("forum.post.create"))
+    this.shadowRoot.getElementById("reply-section").classList.toggle("hidden", !user.permissions.includes("forum.post.create"))
 
     //Hide actionbar if there aren't any buttons visible
     this.shadowRoot.querySelector("action-bar").classList.toggle("hidden", !!!this.shadowRoot.querySelector("action-bar action-bar-item:not(.hidden)"))
